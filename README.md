@@ -27,7 +27,7 @@ curl -fsSL https://www.audioclear.app/api/developers/skill.md \
 
 | Skill | Path | Description |
 |---|---|---|
-| `audioclear-api` | [`skills/audioclear-api`](skills/audioclear-api/SKILL.md) | Enterprise Audio API integration for Audio to MIDI, Audio to Sheet Music (MusicXML), Chord Finder, Noise Reducer, and Reverb Remover, including verified instrument slugs, HMAC-SHA256 webhook verification, tiered concurrency, and error handling. |
+| `audioclear-api` | [`skills/audioclear-api`](skills/audioclear-api/SKILL.md) | Enterprise Audio API integration for Audio to MIDI, Audio to Sheet Music (MusicXML), Chord Finder, Audio Enhancer, Noise Reducer, and Reverb Remover, including verified instrument slugs, HMAC-SHA256 webhook verification, tiered concurrency, and error handling. |
 
 ## Repository Structure
 

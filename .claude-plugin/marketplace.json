@@ -11,7 +11,7 @@
   "plugins": [
     {
       "name": "audioclear-api",
-      "description": "Integrate and call the AudioClear Enterprise Audio API (Audio to MIDI, Sheet Music, Chord Finder, Noise Reducer, Reverb Remover).",
+      "description": "Integrate and call the AudioClear Enterprise Audio API (Audio to MIDI, Sheet Music, Chord Finder, Audio Enhancer, Noise Reducer, Reverb Remover).",
       "source": "./",
       "strict": false,
       "skills": ["./skills/audioclear-api"]

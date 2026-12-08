@@ -1,11 +1,11 @@
 ---
 name: audioclear-api
-description: Integrate and call the AudioClear Enterprise Audio API (`https://api.audioclear.app`) for polyphonic Audio to MIDI, Audio to Sheet Music (MusicXML), Chord Finder, Noise Reducer, and Reverb Remover. Use whenever a user asks to transcribe audio or video to MIDI/sheet music, detect chords, remove background noise or room reverb via API, write AudioClear API client code, verify AudioClear webhooks, handle AudioClear job polling or error envelopes, or check API wallet balance and concurrency limits.
+description: Integrate and call the AudioClear Enterprise Audio API (`https://api.audioclear.app`) for polyphonic Audio to MIDI, Audio to Sheet Music (MusicXML), Chord Finder, Audio Enhancer, Noise Reducer, and Reverb Remover. Use whenever a user asks to transcribe audio or video to MIDI/sheet music, detect chords, enhance or restore audio, remove background noise or room reverb via API, write AudioClear API client code, verify AudioClear webhooks, handle AudioClear job polling or error envelopes, or check API wallet balance and concurrency limits.
 ---
 
 # AudioClear Enterprise Audio API
 
-Asynchronous audio transcription, chord recognition, noise reduction, and reverb removal API backed by an isolated pay-as-you-go USD balance.
+Asynchronous audio transcription, chord recognition, audio enhancement, noise reduction, and reverb removal API backed by an isolated pay-as-you-go USD balance.
 
 ## Base URL & Authentication
 
@@ -26,17 +26,19 @@ Choose the exact endpoint matching the user's goal. All submission endpoints are
 | Transcribe audio/video to multi-track MIDI | `POST /v1/audio-to-midi` | $0.05 / min | Optional `instruments` (array of slugs) | `performance_midi`, `quantized_midi`, `preview_synth`, `preview_mix`, `instrument_previews`, `instruments`, `loudness` |
 | Transcribe audio/video to MusicXML sheet music + MIDI | `POST /v1/audio-to-sheet-music` | $0.08 / min | Optional `instruments` (array of slugs) | `musicxml`, `performance_midi`, `quantized_midi`, `preview_synth`, `preview_mix`, `instrument_previews`, `instruments`, `loudness` |
 | Detect beat-locked chords, key, tempo, chord sheet | `POST /v1/chord-finder` | $0.02 / min | None | `musicxml`, `quantized_midi` |
+| Enhance clarity, clean noisy songs, or repair voice recordings | `POST /v1/audio-enhancer` | $0.03 / min | Optional `mode` (`"clarity"` \| `"song"` \| `"voice"`), `target`, `strength` | `audio` |
 | Remove background hiss, hum, and ambient noise | `POST /v1/noise-reducer` | $0.03 / min | None | `audio` |
 | Remove room echo and reverb | `POST /v1/reverb-remover` | $0.03 / min | Optional `mode`: `"full"` (default) or `"vocals"` | `audio` |
 | Poll a job's status and download URLs | `GET /v1/jobs/{job_id}` | Free | Path param `job_id` | Job object (`queued` / `processing` / `completed` / `failed`) |
+| Immediately erase hosted output files | `DELETE /v1/jobs/{job_id}/files` | Free | Path param `job_id` | `{ id, deleted_files, purged_at }` |
 | List recent account jobs | `GET /v1/jobs` | Free | Query: `limit` (1–100), `endpoint`, `status` | `{ data: Job[] }` |
 | Inspect wallet balance & concurrency tier | `GET /v1/account/balance` | Free | None | Balance, reserved USD, active jobs, tier limit |
 
 ## Request Parameters & Strict Guardrails
 
-All five `POST` endpoints accept JSON (`Content-Type: application/json`, max 256 KiB):
+All six `POST` endpoints accept JSON (`Content-Type: application/json`, max 256 KiB):
 
-### Common Parameters (all 5 `POST` endpoints)
+### Common Parameters (all 6 `POST` endpoints)
 
 - `audio_url` (**required**, string): Public `http://` or `https://` URL to the source audio or video file (max 61 minutes / 3660s, max 1.5 GiB). Private IPs, localhost, and file uploads are rejected.
 - `audio_format` (optional, `"mp3" | "wav" | "flac"`, default `"mp3"`): Output audio format for previews or cleaned audio.
@@ -46,15 +48,20 @@ All five `POST` endpoints accept JSON (`Content-Type: application/json`, max 256
 ### Endpoint-Specific Parameters
 
 - **`/v1/audio-to-midi` & `/v1/audio-to-sheet-music`**:
-  - `instruments` (optional, `string[]`): Omit for automatic instrument detection. When provided, every slug must be one of the 83 standard slugs listed in `references/instruments.md`.
+  - `instruments` (optional, `string[]`, max 12): Omit for automatic instrument detection. When provided, use the canonical slugs listed in `references/instruments.md` (retired legacy aliases such as `acoustic_piano` or `contrabass` are automatically normalized to canonical slugs like `piano` and `double_bass`).
+- **`/v1/audio-enhancer`**:
+  - `mode` (optional, `"clarity" | "song" | "voice"`, default `"clarity"`):
+    - `"clarity"`: Restore clarity on dull or low-bitrate mixes while keeping reverb intact. Accepts `target: "universal" | "vocals"` (default `"universal"`). Does not accept `start_time`/`end_time` or `strength`.
+    - `"song"`: Clean background noise and room echo from live/phone/vintage music recordings. Accepts `strength: "standard" | "aggressive"` (default `"standard"`).
+    - `"voice"`: Repair rough speech, podcast, and vocal recordings. Accepts `strength: "standard" | "aggressive"` (default `"standard"`).
 - **`/v1/reverb-remover`**:
   - `mode` (optional, `"full" | "vocals"`, default `"full"`): Use `"full"` for full audio and instruments, or `"vocals"` for vocals and speech only.
 
 ### Strict Parameter Rules (Do Not Violate)
 
 - **Never** pass unknown or internal parameters such as `format`, `watermark`, `priority`, `instrument_mode`, `fixed`, `task`, `return_residual`, `mono`, or `less_aggressive`. The API locks these server-side and returns `422 invalid_parameter` if passed.
-- **Never** pass `instruments` to `/v1/chord-finder`, `/v1/noise-reducer`, or `/v1/reverb-remover`.
-- **Never** pass `mode` to `/v1/noise-reducer` or transcription endpoints.
+- **Never** pass `instruments` to `/v1/chord-finder`, `/v1/audio-enhancer`, `/v1/noise-reducer`, or `/v1/reverb-remover`.
+- **Never** pass `mode` to `/v1/noise-reducer` or transcription endpoints, and never pass `target` with `mode="song"|"voice"` or `strength`/`start_time`/`end_time` with `mode="clarity"`.
 
 ## Standard Workflow (Submit -> Poll or Webhook -> Download)
 
@@ -130,5 +137,5 @@ while (true) {
 
 ## Detailed References
 
-- Full list of 83 valid instrument slugs: read `references/instruments.md` before populating `instruments`.
+- Full list of valid instrument slugs: read `references/instruments.md` before populating `instruments`.
 - Webhook HMAC-SHA256 verification & error envelope handling: read `references/webhooks-and-errors.md`.
