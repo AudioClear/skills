@@ -1,6 +1,6 @@
 # AudioClear API — Supported Instruments (63 Canonical Slugs)
 
-Valid values for the optional `instruments` array (up to **12** unique instruments per request) on `POST /v1/audio-to-midi` and `POST /v1/audio-to-sheet-music`.
+Valid values for the optional `instruments` array (up to **16** unique instruments per request) on `POST /v1/audio-to-midi` and `POST /v1/audio-to-sheet-music`.
 
 - Omit `instruments` completely for automatic instrument detection.
 - Slugs are case-insensitive on input and normalized to canonical lowercase snake_case, with duplicates removed.

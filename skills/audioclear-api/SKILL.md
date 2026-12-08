@@ -52,7 +52,7 @@ All six `POST` endpoints accept JSON (`Content-Type: application/json`, max 256 
 ### Endpoint-Specific Parameters
 
 - **`/v1/audio-to-midi` & `/v1/audio-to-sheet-music`**:
-  - `instruments` (optional, `string[]`, max 12): Omit for automatic instrument detection. When provided, use the canonical slugs listed in `references/instruments.md` (retired legacy aliases such as `acoustic_piano` or `contrabass` are automatically normalized to canonical slugs like `piano` and `double_bass`).
+  - `instruments` (optional, `string[]`, max 16): Omit for automatic instrument detection. When provided, use the canonical slugs listed in `references/instruments.md` (retired legacy aliases such as `acoustic_piano` or `contrabass` are automatically normalized to canonical slugs like `piano` and `double_bass`).
 - **`/v1/audio-enhancer`**:
   - `mode` (optional, `"clarity" | "clean_recording" | "voice"`, default `"clarity"`):
     - `"clarity"` (*Restore clarity*): Restore clarity on dull or low-bitrate mixes while keeping reverb intact. Accepts `target: "whole_song" | "vocals"` (default `"whole_song"`). Does not accept `start_time`/`end_time` or `strength`.
