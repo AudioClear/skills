@@ -70,27 +70,25 @@ Both synchronous HTTP errors and asynchronous job failures (`job.status === "fai
 {
   "error": {
     "code": "no_notes_detected",
-    "message": "No notes were detected in the audio",
+    "message": "No pitched notes or chords were detected in the audio.",
     "retryable": false,
-    "stage": "processing",
-    "upstream_codes": ["NO_NOTES_DETECTED"],
-    "details": {}
+    "stage": "processing"
   }
 }
 ```
 
 - Always branch on `error.code` and `error.retryable`.
-- Unknown future upstream codes and stages are forwarded intact (with only internal credentials and hostnames redacted), so log `error.code`, `error.stage`, and `error.upstream_codes` for diagnostics.
+- `stage` is one of `auth`, `validation`, `billing`, `rate_limit`, `input`, `processing`, or `service`. `details` is only present when structured validation, billing, scope, or concurrency metadata applies.
 
 ## HTTP Status & Retry Policy
 
 | HTTP Status | Typical `error.code` | Retryable | Recommended Agent Action |
 |---|---|---|---|
 | `400` | `invalid_json` | No | Fix malformed JSON body. |
-| `401` | `unauthorized` | No | Verify `AUDIOCLEAR_API_KEY` is active and not revoked. |
+| `401` | `unauthorized`, `invalid_api_key` | No | Verify `AUDIOCLEAR_API_KEY` is active and not revoked. |
 | `402` | `insufficient_balance`, `api_key_monthly_limit_exceeded` | No | Top up API USD wallet or raise per-key monthly cap in Console. |
-| `403` | `scope_forbidden`, `wallet_suspended` | No | Enable the endpoint scope on the API key or check account status. |
-| `409` | `idempotency_conflict` | No | Same `Idempotency-Key` reused with a different request body; use a new key. |
-| `422` | `invalid_parameter`, `source_too_long`, `source_too_large` | No | Fix invalid parameter values (check `details` for suggestions). |
-| `429` | `concurrency_limit_exceeded` | Yes | Wait `Retry-After` seconds and retry once an active job finishes. |
-| `502` / `503` | `upstream_unavailable` | `503` only | Retry `503` with the same `Idempotency-Key`; on `502`, check `GET /v1/jobs` before resubmitting. |
+| `403` | `insufficient_scope`, `wallet_suspended` | No | Enable the endpoint scope on the API key or check account status. |
+| `409` | `idempotency_key_conflict` | No | Same `Idempotency-Key` reused on a different endpoint; use a new key. |
+| `422` | `invalid_request`, `input_duration_exceeded`, `input_source_unreachable` | No | Fix invalid parameter values or source media (check `details` for suggestions). |
+| `429` | `concurrency_limit_exceeded`, `rate_limit_exceeded` | Yes | Wait `Retry-After` seconds and retry once capacity is free. |
+| `502` / `503` | `processing_uncertain`, `service_unavailable` | `503` only | Retry `503` with the same `Idempotency-Key`; on `502`, check `GET /v1/jobs` before resubmitting. |

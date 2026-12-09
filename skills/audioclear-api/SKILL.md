@@ -23,12 +23,12 @@ Choose the exact endpoint matching the user's goal. All submission endpoints are
 
 | Goal | Method & Path | Price | Extra Parameters | Primary Outputs |
 |---|---|---|---|---|
-| Transcribe audio/video to multi-track MIDI | `POST /v1/audio-to-midi` | $0.05 / min | Optional `instruments` (array of slugs) | `performance_midi`, `quantized_midi`, `preview_synth`, `preview_mix`, `instrument_previews`, `instruments`, `loudness` |
-| Transcribe audio/video to MusicXML sheet music + MIDI | `POST /v1/audio-to-sheet-music` | $0.08 / min | Optional `instruments` (array of slugs) | `musicxml`, `performance_midi`, `quantized_midi`, `preview_synth`, `preview_mix`, `instrument_previews`, `instruments`, `loudness` |
-| Detect beat-locked chords, key, tempo, chord sheet | `POST /v1/chord-finder` | $0.02 / min | None | `musicxml`, `quantized_midi` |
-| Enhance clarity, clean noisy recordings, or fix voice & speech | `POST /v1/audio-enhancer` | $0.03 / min | Optional `mode` (`"clarity"` \| `"clean_recording"` \| `"voice"`), `target`, `strength` | `audio` |
-| Remove background hiss, hum, and ambient noise | `POST /v1/noise-reducer` | $0.03 / min | Optional `strength`: `"gentle"` (default) or `"deep_clean"` | `audio` |
-| Remove room echo and reverb | `POST /v1/reverb-remover` | $0.03 / min | Optional `mode`: `"full"` (default) or `"vocals"` | `audio` |
+| Transcribe audio/video to multi-track MIDI | `POST /v1/audio-to-midi` | $0.03 / min | Optional `instruments` (array of slugs) | `performance_midi`, `quantized_midi`, `preview_synth`, `preview_mix`, `instrument_previews`, `instruments`, `loudness` |
+| Transcribe audio/video to MusicXML sheet music + MIDI | `POST /v1/audio-to-sheet-music` | $0.04 / min | Optional `instruments` (array of slugs) | `musicxml`, `performance_midi`, `quantized_midi`, `preview_synth`, `preview_mix`, `instrument_previews`, `instruments`, `loudness` |
+| Detect beat-locked chords, key, tempo, chord sheet | `POST /v1/chord-finder` | $0.01 / min | None | `musicxml` (no MIDI) |
+| Enhance clarity, clean noisy recordings, or fix voice & speech | `POST /v1/audio-enhancer` | $0.02 / min | Optional `mode` (`"clarity"` \| `"clean_recording"` \| `"voice"`), `target`, `strength` | `audio` |
+| Remove background hiss, hum, and ambient noise | `POST /v1/noise-reducer` | $0.02 / min | Optional `strength`: `"gentle"` (default) or `"deep_clean"` | `audio` |
+| Remove room echo and reverb | `POST /v1/reverb-remover` | $0.02 / min | Optional `mode`: `"full"` (default) or `"vocals"` | `audio` |
 | Request pre-signed local file upload (max 1 GB) | `POST /v1/uploads` | Free (balance > $0) | `filename`, `size_bytes`, optional `content_type` | `upload_id`, `upload_url`, `upload_headers` |
 | Delete temporary uploaded source file | `DELETE /v1/uploads/{upload_id}` | Free | Path param `upload_id` | `{ upload_id, deleted, purged_at }` |
 | Poll a job's status and download URLs | `GET /v1/jobs/{job_id}` | Free | Path param `job_id` | Job object (`queued` / `processing` / `completed` / `failed`) |
@@ -45,7 +45,7 @@ All six `POST` endpoints accept JSON (`Content-Type: application/json`, max 256 
 - `audio_url` **or** `upload_id` (**exactly one required**):
   - `audio_url` (string): Public `http://` or `https://` URL to the source audio or video file (max 61 minutes / 3660s, max 1.5 GiB). Private IPs and localhost are rejected.
   - `upload_id` (string, `upl_...`): Upload ID from `POST /v1/uploads` after `PUT`ting a local audio/video file (max **1 GB**, requires available API balance `> $0.00`, auto-purged after 24 hours). Never send base64 audio in JSON.
-- `audio_format` (optional, `"mp3" | "wav" | "flac"`, default `"mp3"`): Output audio format for previews or cleaned audio.
+- `audio_format` (optional, `"mp3" | "wav" | "wav-16" | "wav-32" | "flac"`, default `"mp3"`): Output audio encoding for cleaned audio or previews. `"mp3"` is recommended for universal web/mobile playback, `"wav-16"` returns standard **16-bit integer PCM WAV (`pcm_s16le`)** compatible with Python stdlib `wave` and all mobile players, `"wav"` / `"wav-32"` returns uncompressed **32-bit IEEE float WAV (`pcm_f32le`)** for DAW/mastering headroom, and `"flac"` returns compact lossless FLAC. All WAV variants export with a `.wav` extension.
 - `start_time` / `end_time` (optional, non-negative numbers in seconds): Clip window to process. Must satisfy `end_time - start_time >= 1` and `<= 3660`.
 - `webhook_url` (optional, string): Public `https://` URL to receive `job.completed` or `job.failed` callbacks.
 
@@ -65,7 +65,7 @@ All six `POST` endpoints accept JSON (`Content-Type: application/json`, max 256 
 
 ### Strict Parameter Rules (Do Not Violate)
 
-- **Never** pass unknown or internal parameters such as `format`, `watermark`, `priority`, `instrument_mode`, `fixed`, `task`, `return_residual`, `mono`, or `less_aggressive` (or internal upstream values such as `standard`, `aggressive`, `universal`). The API translates public values server-side and returns `422 invalid_request` if invalid values are passed.
+- **Strict parameters**: Unknown or unsupported parameters are rejected with `422 invalid_request`. Only pass documented parameters for each endpoint.
 - **Never** pass `instruments` to `/v1/chord-finder`, `/v1/audio-enhancer`, `/v1/noise-reducer`, or `/v1/reverb-remover`.
 - **Never** pass `mode` to `/v1/noise-reducer` or transcription endpoints, and never pass `target` with `mode="clean_recording"|"voice"` or `strength`/`start_time`/`end_time` with `mode="clarity"`.
 
@@ -84,16 +84,17 @@ All six `POST` endpoints accept JSON (`Content-Type: application/json`, max 256 
    - **Preferred (production)**: Supply `webhook_url` and verify `X-AudioClear-Signature` (see `references/webhooks-and-errors.md`).
    - **Polling (scripts / CLI)**: Poll `GET /v1/jobs/{job_id}` every 3–5 seconds until `status` is `"completed"` or `"failed"`.
 3. **Download outputs promptly**:
-   - Completed jobs return AudioClear-hosted signed download URLs under `result.outputs` with `result.expires_at`.
+   - Completed jobs return AudioClear-hosted signed download URLs under `output` with `output.expires_at`.
    - Hosted result URLs expire after **3 days** and are permanently purged. Download and store outputs in your own storage if long-term retention is required.
 
 ## Billing & Account-Level Concurrency Tiers
 
 - **Billing**: Billed per second of effective processed audio (10-second minimum). Reserved upfront and reconciled to exact duration on completion; failed jobs are refunded automatically.
 - **Concurrency** (shared across all API keys on the same account, based on lifetime valid USD top-ups):
-  - `<= $200` → **3** concurrent in-flight jobs
-  - `> $200` to `$500` → **5** concurrent in-flight jobs
-  - `> $500` → **10** concurrent in-flight jobs
+  - `< $50` → **1** concurrent in-flight job
+  - `$50+` → **3** concurrent in-flight jobs
+  - `$200+` → **5** concurrent in-flight jobs
+  - `$500+` → **10** concurrent in-flight jobs
 - Every `202` and `429` response includes `X-Concurrency-Limit`, `X-Concurrency-Active`, and `X-Concurrency-Tier` headers. On `429 concurrency_limit_exceeded`, respect `Retry-After` and back off.
 
 ## Minimal Examples
@@ -133,7 +134,7 @@ const { id } = await submitRes.json();
 while (true) {
   const job = await (await fetch(`https://api.audioclear.app/v1/jobs/${id}`, { headers })).json();
   if (job.status === "completed") {
-    console.log("Download:", job.result.outputs.audio);
+    console.log("Download:", job.output.audio);
     break;
   }
   if (job.status === "failed") throw new Error(`${job.error.code}: ${job.error.message}`);
