@@ -47,11 +47,14 @@ curl -fsSL https://www.audioclear.app/api/developers/skill.md \
 
 ## Prerequisites
 
-1. Create an API key (`ac_live_...`) in the [AudioClear Developer Console](https://www.audioclear.app/developers/console).
-2. Export it in your shell or project environment:
+1. Activate your API wallet balance at [Billing & Tiers](https://www.audioclear.app/developers/billing) (claim $2.00 in free trial credit with a $0 non-prepaid card check, or top up from $5). Both processing jobs and local file uploads require an available balance greater than `$0.00`.
+2. Create a scoped API key (`ac_live_...`) in the [AudioClear Developer Console](https://www.audioclear.app/developers/console).
+3. Export it in your shell or project environment (plus `AUDIOCLEAR_WEBHOOK_SECRET` if verifying incoming webhooks):
 
 ```bash
 export AUDIOCLEAR_API_KEY="ac_live_your_key_here"
+# Optional: required only when verifying incoming webhook signatures
+export AUDIOCLEAR_WEBHOOK_SECRET="whsec_your_webhook_secret"
 ```
 
 ## Links

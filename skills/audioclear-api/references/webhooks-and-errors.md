@@ -5,8 +5,11 @@
 When `webhook_url` is supplied on a `POST` submission, AudioClear sends a `POST` JSON payload upon completion or failure:
 
 - `X-AudioClear-Event`: `job.completed` or `job.failed`
-- `X-AudioClear-Delivery`: Unique delivery UUID
+- `X-AudioClear-Job-Id`: Public job identifier (`job_...`) — deduplicate webhook deliveries by `(X-AudioClear-Job-Id, X-AudioClear-Event)`
+- `X-AudioClear-Delivery-Attempt`: 1-based delivery attempt number (`1`–`5`)
 - `X-AudioClear-Signature`: `t=<unix_seconds>,v1=<hex_hmac>` (during 24-hour secret rotation, multiple `v1=` signatures are included; accept if **any** matches).
+
+Delivery behavior: 10-second timeout per attempt, up to 5 attempts with exponential backoff (`30s`, `120s`, `600s`, `1800s`); HTTP `3xx` redirects are not followed.
 
 Signed payload string: `` `${t}.${rawBody}` `` using your account webhook secret (`whsec_...`) from the Developer Console.
 
@@ -90,5 +93,6 @@ Both synchronous HTTP errors and asynchronous job failures (`job.status === "fai
 | `403` | `insufficient_scope`, `wallet_suspended` | No | Enable the endpoint scope on the API key or check account status. |
 | `409` | `idempotency_key_conflict` | No | Same `Idempotency-Key` reused on a different endpoint; use a new key. |
 | `422` | `invalid_request`, `input_duration_exceeded`, `input_source_unreachable` | No | Fix invalid parameter values or source media (check `details` for suggestions). |
-| `429` | `concurrency_limit_exceeded`, `rate_limit_exceeded` | Yes | Wait `Retry-After` seconds and retry once capacity is free. |
+| `429` | `concurrency_limit_exceeded`, `rate_limit_exceeded`, `upload_quota_exceeded` | Yes | Wait `Retry-After` seconds and retry once capacity is free (for `upload_quota_exceeded`, delete unused uploads via `DELETE /v1/uploads/{upload_id}`). |
+| `200` (async job) | `no_notes_detected`, `invalid_input_media`, `processing_timeout`, `job_cancelled`, `processing_failed` | See `retryable` | Asynchronous job failure (`job.status === "failed"`) with automatic full refund of reserved funds. |
 | `502` / `503` | `processing_uncertain`, `service_unavailable` | `503` only | Retry `503` with the same `Idempotency-Key`; on `502`, check `GET /v1/jobs` before resubmitting. |

@@ -7,19 +7,20 @@ description: Integrate and call the AudioClear Enterprise Audio API (`https://ap
 
 Asynchronous audio transcription, chord recognition, audio enhancement, noise reduction, and reverb removal API backed by an isolated pay-as-you-go USD balance.
 
-## Base URL & Authentication
+## Prerequisites & Authentication
 
 - **Production Base URL**: `https://api.audioclear.app`
 - **OpenAPI 3.1 Spec**: `https://www.audioclear.app/api/developers/openapi.json`
+- **API Balance Required**: Activate your API wallet at `https://www.audioclear.app/developers/billing` ($2.00 free trial credit on a $0 non-prepaid card check, or top up from $5). Both job submissions and `POST /v1/uploads` require an available balance greater than `$0.00`.
 - **Auth Header** (either form is accepted):
   - `Authorization: Bearer ac_live_...`
   - `X-API-Key: ac_live_...`
-- **Recommended Env Var**: `AUDIOCLEAR_API_KEY` (never hardcode keys in source code).
+- **Recommended Env Vars**: `AUDIOCLEAR_API_KEY` (and `AUDIOCLEAR_WEBHOOK_SECRET` if verifying webhooks); never hardcode secrets in source code.
 - **Idempotency**: Pass `Idempotency-Key: <unique-id>` (`^[A-Za-z0-9_.:-]{1,128}$`) on `POST` submissions so network retries never create duplicate jobs or double-charge.
 
 ## Endpoint Decision Matrix
 
-Choose the exact endpoint matching the user's goal. All submission endpoints are `POST` and return `202 Accepted` with a `job_id`.
+Choose the exact endpoint matching the user's goal. All submission endpoints are `POST` and return `202 Accepted` with a job object containing `id` (`"job_..."`). Poll `GET /v1/jobs/{job_id}` using that `id`.
 
 | Goal | Method & Path | Price | Extra Parameters | Primary Outputs |
 |---|---|---|---|---|
@@ -44,9 +45,9 @@ All six `POST` endpoints accept JSON (`Content-Type: application/json`, max 256 
 
 - `audio_url` **or** `upload_id` (**exactly one required**):
   - `audio_url` (string): Public `http://` or `https://` URL to the source audio or video file (max 61 minutes / 3660s, max 1.5 GiB). Private IPs and localhost are rejected.
-  - `upload_id` (string, `upl_...`): Upload ID from `POST /v1/uploads` after `PUT`ting a local audio/video file (max **1 GB**, requires available API balance `> $0.00`, auto-purged after 24 hours). Never send base64 audio in JSON.
+  - `upload_id` (string, `upl_...`): Request `POST /v1/uploads`, then `PUT` the raw binary file to `upload_url` **forwarding `upload_headers` (`Content-Type` and `Content-Length`) verbatim** (cryptographically bound to the 15-minute signed PUT URL; max **1 GB**, max 50 active unpurged uploads per account, requires available API balance `> $0.00`, auto-purged after 24 hours). Never send base64 audio in JSON.
 - `audio_format` (optional, `"mp3" | "wav" | "wav-16" | "wav-32" | "flac"`, default `"mp3"`): Output audio encoding for cleaned audio or previews. `"mp3"` is recommended for universal web/mobile playback, `"wav-16"` returns standard **16-bit integer PCM WAV (`pcm_s16le`)** compatible with Python stdlib `wave` and all mobile players, `"wav"` / `"wav-32"` returns uncompressed **32-bit IEEE float WAV (`pcm_f32le`)** for DAW/mastering headroom, and `"flac"` returns compact lossless FLAC. All WAV variants export with a `.wav` extension.
-- `start_time` / `end_time` (optional, non-negative numbers in seconds): Clip window to process. Must satisfy `end_time - start_time >= 1` and `<= 3660`.
+- `start_time` / `end_time` (optional, non-negative numbers in seconds): Clip window to process. Must satisfy `end_time - start_time >= 1` and `<= 3660`. When clipping is used, completed responses also include `output.source_audio` and `output.clip`.
 - `webhook_url` (optional, string): Public `https://` URL to receive `job.completed` or `job.failed` callbacks.
 
 ### Endpoint-Specific Parameters
@@ -87,9 +88,10 @@ All six `POST` endpoints accept JSON (`Content-Type: application/json`, max 256 
    - Completed jobs return AudioClear-hosted signed download URLs under `output` with `output.expires_at`.
    - Hosted result URLs expire after **3 days** and are permanently purged. Download and store outputs in your own storage if long-term retention is required.
 
-## Billing & Account-Level Concurrency Tiers
+## Billing, Free Trial & Account-Level Concurrency Tiers
 
-- **Billing**: Billed per second of effective processed audio (10-second minimum). Reserved upfront and reconciled to exact duration on completion; failed jobs are refunded automatically.
+- **Free Trial Credit**: New accounts receive **$2.00 in free API trial credit** after completing a $0 credit or debit card verification check at `https://www.audioclear.app/developers/billing` (non-prepaid cards only; one claim per card and account; trial credit is excluded from concurrency tier totals).
+- **Billing & Auto-Reload**: Billed per second of effective processed audio (10-second minimum). Reserved upfront and reconciled to exact duration on completion; failed jobs are refunded automatically. Balances never expire and support manual top-ups from $5 or optional threshold-based Auto-Reload (up to 5 reloads per 24 hours).
 - **Concurrency** (shared across all API keys on the same account, based on lifetime valid USD top-ups):
   - `< $50` → **1** concurrent in-flight job
   - `$50+` → **3** concurrent in-flight jobs
