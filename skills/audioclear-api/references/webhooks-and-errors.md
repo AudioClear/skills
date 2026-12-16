@@ -5,7 +5,7 @@
 When `webhook_url` is supplied on a `POST` submission, AudioClear sends a `POST` JSON payload upon completion or failure:
 
 - `X-AudioClear-Event`: `job.completed` or `job.failed`
-- `X-AudioClear-Job-Id`: Public job identifier (`job_...`) — deduplicate webhook deliveries by `(X-AudioClear-Job-Id, X-AudioClear-Event)`
+- `X-AudioClear-Job-Id`: Job identifier (`job_...`) — deduplicate webhook deliveries by `(X-AudioClear-Job-Id, X-AudioClear-Event)`
 - `X-AudioClear-Delivery-Attempt`: 1-based delivery attempt number (`1`–`5`)
 - `X-AudioClear-Signature`: `t=<unix_seconds>,v1=<hex_hmac>` (during 24-hour secret rotation, multiple `v1=` signatures are included; accept if **any** matches).
 

@@ -4,7 +4,6 @@ Valid values for the optional `instruments` array (up to **16** unique instrumen
 
 - Omit `instruments` completely for automatic instrument detection.
 - Slugs are case-insensitive on input and normalized to canonical lowercase snake_case, with duplicates removed.
-- Retired legacy aliases (`acoustic_piano` -> `piano`, `orchestral_harp` -> `harp`, `clean_electric_guitar` / `distorted_electric_guitar` -> `electric_guitar`, `contrabass` / `acoustic_bass` -> `double_bass`, `soprano_and_alto_sax` -> `alto_sax`, `flutes` -> `flute`) are automatically normalized to their canonical slug.
 - Passing an unsupported slug returns `422 invalid_request` with close-match suggestions.
 
 ## Keys (9)

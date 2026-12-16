@@ -45,7 +45,7 @@ All six `POST` endpoints accept JSON (`Content-Type: application/json`, max 256 
 
 - `audio_url` **or** `upload_id` (**exactly one required**):
   - `audio_url` (string): Public `http://` or `https://` URL to the source audio or video file (max 61 minutes / 3660s, max 1.5 GiB). Private IPs and localhost are rejected.
-  - `upload_id` (string, `upl_...`): Request `POST /v1/uploads`, then `PUT` the raw binary file to `upload_url` **forwarding `upload_headers` (`Content-Type` and `Content-Length`) verbatim** (cryptographically bound to the 15-minute signed PUT URL; max **1 GB**, max 50 active unpurged uploads per account, requires available API balance `> $0.00`, auto-purged after 24 hours). Never send base64 audio in JSON.
+  - `upload_id` (string, `upl_...`): Request `POST /v1/uploads`, then `PUT` the raw binary file to `upload_url` **forwarding `upload_headers` (`Content-Type` and `Content-Length`) verbatim** (required by the 15-minute pre-signed PUT URL; max **1 GB**, max 50 active uploads per account, requires available API balance `> $0.00`, auto-purged after 24 hours). Never send base64 audio in JSON.
 - `audio_format` (optional, `"mp3" | "wav" | "wav-16" | "wav-32" | "flac"`, default `"mp3"`): Output audio encoding for cleaned audio or previews. `"mp3"` is recommended for universal web/mobile playback, `"wav-16"` returns standard **16-bit integer PCM WAV (`pcm_s16le`)** compatible with Python stdlib `wave` and all mobile players, `"wav"` / `"wav-32"` returns uncompressed **32-bit IEEE float WAV (`pcm_f32le`)** for DAW/mastering headroom, and `"flac"` returns compact lossless FLAC. All WAV variants export with a `.wav` extension.
 - `start_time` / `end_time` (optional, non-negative numbers in seconds): Clip window to process. Must satisfy `end_time - start_time >= 1` and `<= 3660`. When clipping is used, completed responses also include `output.source_audio` and `output.clip`.
 - `webhook_url` (optional, string): Public `https://` URL to receive `job.completed` or `job.failed` callbacks.
@@ -53,7 +53,7 @@ All six `POST` endpoints accept JSON (`Content-Type: application/json`, max 256 
 ### Endpoint-Specific Parameters
 
 - **`/v1/audio-to-midi` & `/v1/audio-to-sheet-music`**:
-  - `instruments` (optional, `string[]`, max 16): Omit for automatic instrument detection. When provided, use the canonical slugs listed in `references/instruments.md` (retired legacy aliases such as `acoustic_piano` or `contrabass` are automatically normalized to canonical slugs like `piano` and `double_bass`).
+  - `instruments` (optional, `string[]`, max 16): Omit for automatic instrument detection. When provided, use the canonical slugs listed in `references/instruments.md`.
 - **`/v1/audio-enhancer`**:
   - `mode` (optional, `"clarity" | "clean_recording" | "voice"`, default `"clarity"`):
     - `"clarity"` (*Restore clarity*): Restore clarity on dull or low-bitrate mixes while keeping reverb intact. Accepts `target: "whole_song" | "vocals"` (default `"whole_song"`). Does not accept `start_time`/`end_time` or `strength`.
