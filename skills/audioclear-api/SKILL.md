@@ -24,8 +24,8 @@ Choose the exact endpoint matching the user's goal. All submission endpoints are
 
 | Goal | Method & Path | Price | Extra Parameters | Primary Outputs |
 |---|---|---|---|---|
-| Transcribe audio/video to multi-track MIDI | `POST /v1/audio-to-midi` | $0.03 / min | Optional `instruments` (array of slugs) | `performance_midi`, `quantized_midi`, `preview_synth`, `preview_mix`, `instrument_previews`, `instruments`, `loudness` |
-| Transcribe audio/video to MusicXML sheet music + MIDI | `POST /v1/audio-to-sheet-music` | $0.04 / min | Optional `instruments` (array of slugs) | `musicxml`, `performance_midi`, `quantized_midi`, `preview_synth`, `preview_mix`, `instrument_previews`, `instruments`, `loudness` |
+| Transcribe audio/video to multi-track MIDI | `POST /v1/audio-to-midi` | $0.03 / min | Optional `instruments` (array of slugs), `instrument_previews` (`boolean`, default `false`) | `performance_midi`, `quantized_midi`, `preview_synth`, `preview_mix`, `instruments`, `loudness` (plus `instrument_previews` when enabled) |
+| Transcribe audio/video to MusicXML sheet music + MIDI | `POST /v1/audio-to-sheet-music` | $0.04 / min | Optional `instruments` (array of slugs), `instrument_previews` (`boolean`, default `false`) | `musicxml`, `performance_midi`, `quantized_midi`, `preview_synth`, `preview_mix`, `instruments`, `loudness` (plus `instrument_previews` when enabled) |
 | Detect beat-locked chords, key, tempo, chord sheet | `POST /v1/chord-finder` | $0.01 / min | None | `musicxml` (no MIDI) |
 | Enhance clarity, clean noisy recordings, or fix voice & speech | `POST /v1/audio-enhancer` | $0.02 / min | Optional `mode` (`"clarity"` \| `"clean_recording"` \| `"voice"`), `target`, `strength` | `audio` |
 | Remove background hiss, hum, and ambient noise | `POST /v1/noise-reducer` | $0.02 / min | Optional `strength`: `"gentle"` (default) or `"deep_clean"` | `audio` |
@@ -54,6 +54,7 @@ All six `POST` endpoints accept JSON (`Content-Type: application/json`, max 256 
 
 - **`/v1/audio-to-midi` & `/v1/audio-to-sheet-music`**:
   - `instruments` (optional, `string[]`, max 16): Omit for automatic instrument detection. When provided, use the canonical slugs listed in `references/instruments.md`.
+  - `instrument_previews` (optional, `boolean`, default `false`): Set to `true` to synthesize and return per-instrument audio preview URLs under `output.instrument_previews`. Leave at the default `false` when you do not need isolated per-instrument audio tracks so jobs return results faster.
 - **`/v1/audio-enhancer`**:
   - `mode` (optional, `"clarity" | "clean_recording" | "voice"`, default `"clarity"`):
     - `"clarity"` (*Restore clarity*): Restore clarity on dull or low-bitrate mixes while keeping reverb intact. Accepts `target: "whole_song" | "vocals"` (default `"whole_song"`). Does not accept `start_time`/`end_time` or `strength`.
@@ -67,7 +68,7 @@ All six `POST` endpoints accept JSON (`Content-Type: application/json`, max 256 
 ### Strict Parameter Rules (Do Not Violate)
 
 - **Strict parameters**: Unknown or unsupported parameters are rejected with `422 invalid_request`. Only pass documented parameters for each endpoint.
-- **Never** pass `instruments` to `/v1/chord-finder`, `/v1/audio-enhancer`, `/v1/noise-reducer`, or `/v1/reverb-remover`.
+- **Never** pass `instruments` or `instrument_previews` to `/v1/chord-finder`, `/v1/audio-enhancer`, `/v1/noise-reducer`, or `/v1/reverb-remover`.
 - **Never** pass `mode` to `/v1/noise-reducer` or transcription endpoints, and never pass `target` with `mode="clean_recording"|"voice"` or `strength`/`start_time`/`end_time` with `mode="clarity"`.
 
 ## Standard Workflow (Submit -> Poll or Webhook -> Download)
