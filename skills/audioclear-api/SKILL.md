@@ -11,7 +11,7 @@ Asynchronous audio transcription, chord recognition, audio enhancement, noise re
 
 - **Production Base URL**: `https://api.audioclear.app`
 - **OpenAPI 3.1 Spec**: `https://www.audioclear.app/api/developers/openapi.json`
-- **API Balance Required**: Activate your API wallet at `https://www.audioclear.app/developers/billing` ($2.00 free trial credit on a $0 non-prepaid card check, or top up from $5). Both job submissions and `POST /v1/uploads` require an available balance greater than `$0.00`.
+- **API Balance Required**: Activate your API wallet at `https://www.audioclear.app/developers/billing` ($1.00 free trial credit on a $0 non-prepaid card check, or top up from $5). Both job submissions and `POST /v1/uploads` require an available balance greater than `$0.00`.
 - **Auth Header** (either form is accepted):
   - `Authorization: Bearer ac_live_...`
   - `X-API-Key: ac_live_...`
@@ -91,7 +91,7 @@ All six `POST` endpoints accept JSON (`Content-Type: application/json`, max 256 
 
 ## Billing, Free Trial & Account-Level Concurrency Tiers
 
-- **Free Trial Credit**: New accounts receive **$2.00 in free API trial credit** after completing a $0 credit or debit card verification check at `https://www.audioclear.app/developers/billing` (non-prepaid cards only; one claim per card and account; trial credit is excluded from concurrency tier totals).
+- **Free Trial Credit**: New accounts receive **$1.00 in free API trial credit** after completing a $0 credit or debit card verification check at `https://www.audioclear.app/developers/billing` (non-prepaid cards only; one claim per card and account; trial credit is excluded from concurrency tier totals).
 - **Billing & Auto-Reload**: Billed per second of effective processed audio (10-second minimum). Reserved upfront and reconciled to exact duration on completion; failed jobs are refunded automatically. Balances never expire and support manual top-ups from $5 or optional threshold-based Auto-Reload (up to 5 reloads per 24 hours).
 - **Concurrency** (shared across all API keys on the same account, based on lifetime valid USD top-ups):
   - `< $50` → **1** concurrent in-flight job
