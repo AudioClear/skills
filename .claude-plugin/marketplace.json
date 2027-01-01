@@ -1,17 +1,16 @@
 {
   "name": "audioclear-skills",
   "owner": {
-    "name": "AudioClear",
-    "url": "https://www.audioclear.app"
+    "name": "AudioClear"
   },
   "metadata": {
-    "description": "Official Agent Skills for the AudioClear Enterprise Audio API",
-    "version": "1.0.0"
+    "description": "Official Agent Skills for the AudioClear Developer API",
+    "version": "1.1.0"
   },
   "plugins": [
     {
       "name": "audioclear-api",
-      "description": "Integrate and call the AudioClear Enterprise Audio API (Audio to MIDI, Sheet Music, Chord Finder, Audio Enhancer, Noise Reducer, Reverb Remover).",
+      "description": "Integrate and call the AudioClear Developer API (Audio to MIDI, Audio to Sheet Music, Chord Finder, Audio Enhancer, Noise Reducer, and Reverb Remover).",
       "source": "./",
       "strict": false,
       "skills": ["./skills/audioclear-api"]

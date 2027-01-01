@@ -1,151 +1,113 @@
 ---
 name: audioclear-api
-description: Integrate and call the AudioClear Enterprise Audio API (`https://api.audioclear.app`) for polyphonic Audio to MIDI, Audio to Sheet Music (MusicXML), Chord Finder, Audio Enhancer, Noise Reducer, and Reverb Remover. Use whenever a user asks to transcribe audio or video to MIDI/sheet music, detect chords, enhance or restore audio, remove background noise or room reverb via API, write AudioClear API client code, verify AudioClear webhooks, handle AudioClear job polling or error envelopes, or check API wallet balance and concurrency limits.
+description: Integrate the AudioClear Developer API for Audio to MIDI, Audio to Sheet Music (MusicXML), Chord Finder, Audio Enhancer, Noise Reducer, and Reverb Remover. Use when transcribing audio or video to MIDI or MusicXML, detecting chords, enhancing or restoring audio, removing noise or reverb, uploading local media, polling jobs, verifying webhooks, or checking API balance.
+license: MIT
+metadata:
+  author: AudioClear
+  version: "1.1"
 ---
 
-# AudioClear Enterprise Audio API
+# AudioClear Developer API
 
-Asynchronous audio transcription, chord recognition, audio enhancement, noise reduction, and reverb removal API backed by an isolated pay-as-you-go USD balance.
+Asynchronous REST API for Audio to MIDI, Audio to Sheet Music (MusicXML), Chord Finder, Audio Enhancer, Noise Reducer, and Reverb Remover backed by an isolated pay-as-you-go USD wallet.
 
 ## Prerequisites & Authentication
 
-- **Production Base URL**: `https://api.audioclear.app`
-- **OpenAPI 3.1 Spec**: `https://www.audioclear.app/api/developers/openapi.json`
-- **API Balance Required**: Activate your API wallet at `https://www.audioclear.app/developers/billing` ($1.00 free trial credit on a $0 non-prepaid card check, or top up from $5). Both job submissions and `POST /v1/uploads` require an available balance greater than `$0.00`.
-- **Auth Header** (either form is accepted):
-  - `Authorization: Bearer ac_live_...`
-  - `X-API-Key: ac_live_...`
-- **Recommended Env Vars**: `AUDIOCLEAR_API_KEY` (and `AUDIOCLEAR_WEBHOOK_SECRET` if verifying webhooks); never hardcode secrets in source code.
-- **Idempotency**: Pass `Idempotency-Key: <unique-id>` (`^[A-Za-z0-9_.:-]{1,128}$`) on `POST` submissions so network retries never create duplicate jobs or double-charge.
+- **Base URL**: `https://api.audioclear.app` · **Portal**: `https://www.audioclear.app/developers` · **OpenAPI 3.1**: `https://www.audioclear.app/api/developers/openapi.json` (append `?strict=1` for strict input and enhancement mode constraints)
+- **Funding**: Use your existing API wallet balance or [top up from $10](https://www.audioclear.app/developers/billing). Only optional Auto-Reload requires a saved card. Direct uploads are free when your balance covers the cheapest minimum job allowed by your key's scope ($0.03 for cleanup/chord endpoints, $0.05 for Audio to MIDI, $0.06 for Audio to Sheet Music).
+- **Auth Header** (either accepted): `Authorization: Bearer ac_live_...` or `X-API-Key: ac_live_...`
+- **Secrets**: Read from `AUDIOCLEAR_API_KEY` (and `AUDIOCLEAR_WEBHOOK_SECRET` for webhooks); never hardcode secrets.
+- **Idempotency**: Pass `Idempotency-Key: <unique-id>` (`^[A-Za-z0-9_.:-]{1,128}$`) on `POST` job submissions. Persist one unique key per logical job in your job state before sending; reuse it only with the identical endpoint, input URL (including query parameters), and options.
 
-## Endpoint Decision Matrix
+## Workflow & Endpoints
 
-Choose the exact endpoint matching the user's goal. All submission endpoints are `POST` and return `202 Accepted` with a job object containing `id` (`"job_..."`). Poll `GET /v1/jobs/{job_id}` using that `id`.
+1. Verify credentials and wallet status for free via `GET /v1/account/balance`.
+2. Submit via `POST` -> `202 Accepted` (or `200` on terminal replay). Save `id` before polling `Location` (`GET /v1/jobs/{job_id}` on the same API origin) with the same auth header, or pass `webhook_url`.
+3. Honor `Retry-After` and `X-RateLimit-*` / `X-RateLimit-Account-*` headers on polls and `429` responses; stagger polling across concurrent jobs and back off for longer files.
+4. Always inspect `status` even on HTTP `200`. On `completed`, check `output.expired` (pass `X-AudioClear-Include: missing_files` on lookup to inspect optional missing roles), then download present signed URLs without forwarding API credentials. On `failed`, inspect `error` and never silently resubmit.
 
-| Goal | Method & Path | Price | Extra Parameters | Primary Outputs |
-|---|---|---|---|---|
-| Transcribe audio/video to multi-track MIDI | `POST /v1/audio-to-midi` | $0.03 / min | Optional `instruments` (array of slugs), `instrument_previews` (`boolean`, default `false`) | `performance_midi`, `quantized_midi`, `preview_synth`, `preview_mix`, `instruments`, `loudness` (plus `instrument_previews` when enabled) |
-| Transcribe audio/video to MusicXML sheet music + MIDI | `POST /v1/audio-to-sheet-music` | $0.04 / min | Optional `instruments` (array of slugs), `instrument_previews` (`boolean`, default `false`) | `musicxml`, `performance_midi`, `quantized_midi`, `preview_synth`, `preview_mix`, `instruments`, `loudness` (plus `instrument_previews` when enabled) |
-| Detect beat-locked chords, key, tempo, chord sheet | `POST /v1/chord-finder` | $0.01 / min | None | `musicxml` (no MIDI) |
-| Enhance clarity, clean noisy recordings, or fix voice & speech | `POST /v1/audio-enhancer` | $0.02 / min | Optional `mode` (`"clarity"` \| `"clean_recording"` \| `"voice"`), `target`, `strength` | `audio` |
-| Remove background hiss, hum, and ambient noise | `POST /v1/noise-reducer` | $0.02 / min | Optional `strength`: `"gentle"` (default) or `"deep_clean"` | `audio` |
-| Remove room echo and reverb | `POST /v1/reverb-remover` | $0.02 / min | Optional `mode`: `"full"` (default) or `"vocals"` | `audio` |
-| Request pre-signed local file upload (max 1 GB) | `POST /v1/uploads` | Free (balance > $0) | `filename`, `size_bytes`, optional `content_type` | `upload_id`, `upload_url`, `upload_headers` |
-| Delete temporary uploaded source file | `DELETE /v1/uploads/{upload_id}` | Free | Path param `upload_id` | `{ upload_id, deleted, purged_at }` |
-| Poll a job's status and download URLs | `GET /v1/jobs/{job_id}` | Free | Path param `job_id` | Job object (`queued` / `processing` / `completed` / `failed`) |
-| Immediately erase hosted output files | `DELETE /v1/jobs/{job_id}/files` | Free | Path param `job_id` | `{ id, deleted_files, purged_at }` |
-| List recent account jobs | `GET /v1/jobs` | Free | Query: `limit` (1–100), `endpoint`, `status` | `{ data: Job[] }` |
-| Inspect wallet balance & concurrency tier | `GET /v1/account/balance` | Free | None | Balance, reserved USD, active jobs, tier limit |
+| Capability | Method & Path | Price | Primary Outputs |
+|---|---|---|---|
+| Audio/video to MIDI | `POST /v1/audio-to-midi` | $0.05 / min | `performance_midi`, `quantized_midi`, `preview_synth`, `preview_mix`, `instruments`, `loudness` |
+| Audio/video to MusicXML | `POST /v1/audio-to-sheet-music` | $0.06 / min | `musicxml`, `performance_midi`, `quantized_midi`, `preview_synth`, `preview_mix`, `instruments`, `loudness` |
+| Beat-locked chord sheet | `POST /v1/chord-finder` | $0.03 / min | `musicxml` (chord sheet with `<harmony>` symbols; no MIDI) |
+| Enhance clarity / restore audio | `POST /v1/audio-enhancer` | $0.03 / min | `audio`, `audio_format` |
+| Remove background noise | `POST /v1/noise-reducer` | $0.03 / min | `audio`, `audio_format` |
+| Remove room reverb | `POST /v1/reverb-remover` | $0.03 / min | `audio`, `audio_format` |
+| Pre-signed upload | `POST /v1/uploads` | Free (`201 Created`) | `upload_id`, `upload_url`, `upload_headers` |
+| Delete temp upload | `DELETE /v1/uploads/{upload_id}` | Free (idempotent) | `{ upload_id, deleted, purged_at }` |
+| Poll job status | `GET /v1/jobs/{job_id}` | Free | Job object (`queued` / `processing` / `completed` / `failed`) |
+| Erase job outputs early | `DELETE /v1/jobs/{job_id}/files` | Free (idempotent) | `{ id, deleted_files, purged_at }` |
+| List jobs | `GET /v1/jobs` | Free | `{ data: Job[] }` (pagination cursor via `X-Next-Cursor` header) |
+| Wallet balance & tier | `GET /v1/account/balance` | Free | Balance, reserved funds, active jobs, concurrency tier |
 
-## Request Parameters & Strict Guardrails
+- **Pagination & Scopes**: Pass the `X-Next-Cursor` response header as `cursor` with the same key and filters (`endpoint`, `status`, `limit` 1–100). Job reads, listing, and file erasure enforce endpoint scopes.
+- **Rate Limits**: Per-key limits allow **60 submissions/min** (`POST` jobs and `POST /v1/uploads`) and **120 reads/min** (`GET` and `DELETE`), with account-wide limits of **180 submissions/min** and **600 reads/min**. Track `X-RateLimit-*` / `X-RateLimit-Account-*` and honor `Retry-After` on any `429`.
 
-All six `POST` endpoints accept JSON (`Content-Type: application/json`, max 256 KiB):
+## Request Parameters & Guardrails
 
-### Common Parameters (all 6 `POST` endpoints)
+All `POST` bodies must be JSON (`Content-Type: application/json`, max 256 KiB). **Unknown or unsupported parameters return `422 invalid_request`.** URLs must be public `http://` or `https://` (`https://` for `webhook_url`), returning the file directly without authentication or private/localhost redirects.
 
-- `audio_url` **or** `upload_id` (**exactly one required**):
-  - `audio_url` (string): Public `http://` or `https://` URL to the source audio or video file (max 61 minutes / 3660s, max 1.5 GiB). Private IPs and localhost are rejected.
-  - `upload_id` (string, `upl_...`): Request `POST /v1/uploads`, then `PUT` the raw binary file to `upload_url` **forwarding `upload_headers` (`Content-Type` and `Content-Length`) verbatim** (required by the 15-minute pre-signed PUT URL; max **1 GB**, max 50 active uploads per account, requires available API balance `> $0.00`, auto-purged after 24 hours). Never send base64 audio in JSON.
-- `audio_format` (optional, `"mp3" | "wav" | "wav-16" | "wav-32" | "flac"`, default `"mp3"`): Output audio encoding for cleaned audio or previews. `"mp3"` is recommended for universal web/mobile playback, `"wav-16"` returns standard **16-bit integer PCM WAV (`pcm_s16le`)** compatible with Python stdlib `wave` and all mobile players, `"wav"` / `"wav-32"` returns uncompressed **32-bit IEEE float WAV (`pcm_f32le`)** for DAW/mastering headroom, and `"flac"` returns compact lossless FLAC. All WAV variants export with a `.wav` extension.
-- `start_time` / `end_time` (optional, non-negative numbers in seconds): Clip window to process. Must satisfy `end_time - start_time >= 1` and `<= 3660`. When clipping is used, completed responses also include `output.source_audio` and `output.clip`.
-- `webhook_url` (optional, string): Public `https://` URL to receive `job.completed` or `job.failed` callbacks.
+- **Shared audio options** (all 6 job endpoints):
+  - `audio_url` **or** `upload_id` (**exactly one required**):
+    - `audio_url`: public URL (max 61 min / 3660s, max 1.5 GiB).
+    - `upload_id`: `upl_...` ID from `POST /v1/uploads` (max 1 GiB).
+  - `audio_format`: `"mp3"` (default), `"wav-16"` (PCM16), `"wav"` / `"wav-32"` (Float32), or `"flac"`. Lossless WAV and FLAC outputs unlock at **$20+** in cumulative valid API top-ups (`"mp3"`, MIDI, and MusicXML are available immediately from $10).
+  - `start_time` / `end_time` (optional seconds, `end_time - start_time >= 1`, max 3660s): when clipping is used, completed responses also include `output.source_audio` and `output.clip`. Not supported on `/v1/audio-enhancer` when `mode` is `"clarity"`.
+  - `webhook_url`: optional public `https://` URL.
 
-### Endpoint-Specific Parameters
+### 1. Direct File Upload (`POST /v1/uploads`)
 
-- **`/v1/audio-to-midi` & `/v1/audio-to-sheet-music`**:
-  - `instruments` (optional, `string[]`, max 16): Omit for automatic instrument detection. When provided, use the canonical slugs listed in `references/instruments.md`.
-  - `instrument_previews` (optional, `boolean`, default `false`): Set to `true` to synthesize and return per-instrument audio preview URLs under `output.instrument_previews`. Leave at the default `false` when you do not need isolated per-instrument audio tracks so jobs return results faster.
-- **`/v1/audio-enhancer`**:
-  - `mode` (optional, `"clarity" | "clean_recording" | "voice"`, default `"clarity"`):
-    - `"clarity"` (*Restore clarity*): Restore clarity on dull or low-bitrate mixes while keeping reverb intact. Accepts `target: "whole_song" | "vocals"` (default `"whole_song"`). Does not accept `start_time`/`end_time` or `strength`.
-    - `"clean_recording"` (*Clean noisy recording*): Clean background noise and room echo from live/phone/vintage music recordings. Accepts `strength: "gentle" | "deep_clean"` (default `"gentle"`).
-    - `"voice"` (*Fix voice & speech*): Repair rough speech, podcast, and vocal recordings. Accepts `strength: "gentle" | "strong"` (default `"gentle"`).
-- **`/v1/noise-reducer`**:
-  - `strength` (optional, `"gentle" | "deep_clean"`, default `"gentle"`): Use `"gentle"` to keep more of the original tone, or `"deep_clean"` to remove heavier noise.
-- **`/v1/reverb-remover`**:
-  - `mode` (optional, `"full" | "vocals"`, default `"full"`): Use `"full"` for full audio and instruments, or `"vocals"` for vocals and speech only.
+- Send `{ "filename": "song.mp3", "size_bytes": 1234567 }` (optional `content_type`). Returns `201 Created`.
+- Supported extensions (`mp3`, `wav`, `flac`, `m4a`, `mp4`, `mov`, `mkv`, `webm`), max **1 GiB**.
+- `PUT` raw bytes to `upload_url` within 15 minutes, forwarding `upload_headers` (`Content-Type` and `Content-Length`) verbatim. **Do not send your API key (`Authorization` or `X-API-Key`) to `upload_url`.** Never send base64 in JSON.
+- Wait for `PUT` to finish before submitting. Use the same scoped key for upload creation and job submission.
+- Uploads expire after **24 hours**; `DELETE /v1/uploads/{upload_id}` is idempotent and blocks new uses immediately. On `429 upload_quota_exceeded`, process existing uploads or wait for `Retry-After` (deleting uploads does not reset this limit).
 
-### Strict Parameter Rules (Do Not Violate)
+### 2. Audio to MIDI (`POST /v1/audio-to-midi`) & Audio to Sheet Music (`POST /v1/audio-to-sheet-music`)
 
-- **Strict parameters**: Unknown or unsupported parameters are rejected with `422 invalid_request`. Only pass documented parameters for each endpoint.
-- **Never** pass `instruments` or `instrument_previews` to `/v1/chord-finder`, `/v1/audio-enhancer`, `/v1/noise-reducer`, or `/v1/reverb-remover`.
-- **Never** pass `mode` to `/v1/noise-reducer` or transcription endpoints, and never pass `target` with `mode="clean_recording"|"voice"` or `strength`/`start_time`/`end_time` with `mode="clarity"`.
+- `instruments` (optional `string[]`, 1–16 unique canonical `snake_case` slugs): omit for automatic detection; read `references/instruments.md` first.
+- `instrument_previews` (default `false`): set `true` to return isolated per-instrument audio URLs under `output.instrument_previews`. Leave `false` when not needed for faster turnaround.
 
-## Standard Workflow (Submit -> Poll or Webhook -> Download)
+### 3. Chord Finder (`POST /v1/chord-finder`)
 
-1. **Submit** a `POST` request with `Idempotency-Key`. Expect `202 Accepted`:
-   ```json
-   {
-     "id": "job_0196f8a2b3c4d5e6f7a8b9c0",
-     "endpoint": "audio-to-sheet-music",
-     "status": "queued",
-     "created_at": "2026-12-07T10:00:00.000Z"
-   }
-   ```
-2. **Wait for completion**:
-   - **Preferred (production)**: Supply `webhook_url` and verify `X-AudioClear-Signature` (see `references/webhooks-and-errors.md`).
-   - **Polling (scripts / CLI)**: Poll `GET /v1/jobs/{job_id}` every 3–5 seconds until `status` is `"completed"` or `"failed"`.
-3. **Download outputs promptly**:
-   - Completed jobs return AudioClear-hosted signed download URLs under `output` with `output.expires_at`.
-   - Hosted result URLs expire after **3 days** and are permanently purged. Download and store outputs in your own storage if long-term retention is required.
+- Returns a beat-locked MusicXML 4.0 chord sheet under `output.musicxml` (with `<harmony>` symbols) and does **not** emit MIDI fields. Does not accept `instruments` or `instrument_previews`.
 
-## Billing, Free Trial & Account-Level Concurrency Tiers
+### 4. Audio Enhancer (`POST /v1/audio-enhancer`)
 
-- **Free Trial Credit**: New accounts receive **$1.00 in free API trial credit** after completing a $0 credit or debit card verification check at `https://www.audioclear.app/developers/billing` (non-prepaid cards only; one claim per card and account; trial credit is excluded from concurrency tier totals).
-- **Billing & Auto-Reload**: Billed per second of effective processed audio (10-second minimum). Reserved upfront and reconciled to exact duration on completion; failed jobs are refunded automatically. Balances never expire and support manual top-ups from $5 or optional threshold-based Auto-Reload (up to 5 reloads per 24 hours).
-- **Concurrency** (shared across all API keys on the same account, based on lifetime valid USD top-ups):
-  - `< $50` → **1** concurrent in-flight job
-  - `$50+` → **3** concurrent in-flight jobs
-  - `$200+` → **5** concurrent in-flight jobs
-  - `$500+` → **10** concurrent in-flight jobs
-- Every `202` and `429` response includes `X-Concurrency-Limit`, `X-Concurrency-Active`, and `X-Concurrency-Tier` headers. On `429 concurrency_limit_exceeded`, respect `Retry-After` and back off.
+- `mode` (optional, default `"clarity"`):
+  - `"clarity"` (*Restore clarity*): restores dull or low-bitrate mixes; accepts `target: "whole_song" | "vocals"` (default `"whole_song"`). Does **not** accept `strength`, `start_time`, or `end_time`.
+  - `"clean_recording"` (*Clean noisy recording*): cleans background noise and room echo from live/music recordings; accepts `strength: "gentle" | "deep_clean"` (default `"gentle"`). Does **not** accept `target`.
+  - `"voice"` (*Fix voice & speech*): repairs rough speech, podcast, and vocal recordings; accepts `strength: "gentle" | "strong"` (default `"gentle"`). Does **not** accept `target`.
 
-## Minimal Examples
+### 5. Noise Reducer (`POST /v1/noise-reducer`) & Reverb Remover (`POST /v1/reverb-remover`)
 
-### cURL (Audio to Sheet Music)
+- `/v1/noise-reducer`: optional `strength` (`"gentle"` default, or `"deep_clean"`). Does not accept `mode`.
+- `/v1/reverb-remover`: optional `mode` (`"full"` default for full audio/instruments, or `"vocals"` for vocals/speech only). Does not accept `strength`.
 
-```bash
-curl -X POST "https://api.audioclear.app/v1/audio-to-sheet-music" \
-  -H "Authorization: Bearer $AUDIOCLEAR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: track-2026-001" \
-  -d '{
-    "audio_url": "https://example.com/tracks/piano-demo.mp3",
-    "audio_format": "mp3"
-  }'
-```
+## Webhooks
 
-### Node.js (Submit & Poll)
+- Payload: `{ event, created_at, data: Job }`. Verify first, then read `data.id` and `data.output` (or `data.error`). Console test pings include `test: true` — verify and acknowledge with `2xx` without running business logic.
+- Verify `X-AudioClear-Signature` (`t=<unix_sec>,v1=<hex_hmac>`) via `HMAC-SHA256(secret, "${t}.${rawBody}")` over raw bytes with constant-time comparison, a 5-minute window, and multi-`v1=` support during 24-hour rotation.
+- Acknowledge with `2xx` within 10 seconds (no redirects followed) and deduplicate atomically by verified `(data.id, event)`. Full retry/resend rules and hardened Node.js/Python verifiers are in `references/webhooks-and-errors.md`.
 
-```js
-const headers = {
-  Authorization: `Bearer ${process.env.AUDIOCLEAR_API_KEY}`,
-  "Content-Type": "application/json",
-};
+## Billing, Concurrency & Retention
 
-const submitRes = await fetch("https://api.audioclear.app/v1/reverb-remover", {
-  method: "POST",
-  headers: { ...headers, "Idempotency-Key": "clip-001" },
-  body: JSON.stringify({
-    audio_url: "https://example.com/interview.wav",
-    mode: "vocals",
-    audio_format: "wav",
-  }),
-});
-const { id } = await submitRes.json();
+- Top-ups are generally non-refundable in cash; statutory rights apply and unusual charges can be reviewed. See the [refund policy](https://www.audioclear.app/refund#developer-api) and [terms](https://www.audioclear.app/terms).
+- **Reservations & verification**: Processing starts only after input duration is verified and wallet balance plus key monthly allowance cover the full selection; audio is never shortened automatically. Send `X-AudioClear-Billing-Details: 1` on `POST` submission to opt into extended budget fields (`required_usd`, `available_usd`, `monthly_remaining_usd`, `max_seconds`, `reservation_basis`, `reservation_seconds`) on `402` responses.
+- **Settlement & Auto-Reload**: All endpoints ($0.05/min Audio to MIDI, $0.06/min Audio to Sheet Music, $0.03/min Chord Finder / Audio Enhancer / Noise Reducer / Reverb Remover) bill a 60s minimum, then per started second. Unused holds release on completion; failed jobs release the full hold. Balances never expire. Optional Auto-Reload charges the saved card when `balance + reserved < threshold` ($2–$500 threshold, $10–$1,000 reload, max 5 per rolling 24h; disable any time in Billing).
+- **Concurrency Tiers** (account-wide, by lifetime valid top-ups): `< $50` -> **1**, `$50+` -> **3**, `$250+` -> **5**, `$1,000+` -> **10** concurrent jobs.
+- **Retention & Erasure**: Signed download URLs expire after **3 days** and are purged automatically. Erase early with idempotent `DELETE /v1/jobs/{job_id}/files` once finished (`409 job_not_finished` while in flight). Never auto-resubmit when `output.expired` is `true`; on `410`, refresh `GET /v1/jobs/{job_id}` once before failing.
 
-while (true) {
-  const job = await (await fetch(`https://api.audioclear.app/v1/jobs/${id}`, { headers })).json();
-  if (job.status === "completed") {
-    console.log("Download:", job.output.audio);
-    break;
-  }
-  if (job.status === "failed") throw new Error(`${job.error.code}: ${job.error.message}`);
-  await new Promise((r) => setTimeout(r, 3000));
-}
-```
+## Error Handling Summary
+
+- Sync and async failures share `{ error: { code, message, retryable, stage?, details? } }`. Always check `error.code`, `status`, and `error.details.retry_action` before retrying.
+- For `retry_action: "retry_same_request"` (or a lost response on a retryable `429`/`503`), honor `Retry-After` and repeat the identical request with the same `Idempotency-Key`.
+- For `retry_action: "poll_existing"` or `502 processing_uncertain`, poll `GET /v1/jobs/{job_id}` using `error.details.job_id`; do not resubmit.
+- For `retry_action: "new_operation_after_failure"`, confirm the prior job reached `failed` (hold released) and obtain user approval before starting a new job with a fresh `Idempotency-Key`.
+- On `402` or async `insufficient_balance` / `api_key_monthly_limit_exceeded`, inspect `error.details` (`required_usd`, `available_usd`, `monthly_remaining_usd`, `max_seconds`). Only with user approval, submit a shorter clip (`end_time <= start_time + max_seconds`) using a fresh `Idempotency-Key`.
 
 ## Detailed References
 
-- Full list of valid instrument slugs: read `references/instruments.md` before populating `instruments`.
-- Webhook HMAC-SHA256 verification & error envelope handling: read `references/webhooks-and-errors.md`.
+- Supported 63 canonical instrument slugs: `references/instruments.md`.
+- Hardened Node.js & Python webhook verifiers and complete HTTP/async error catalog: `references/webhooks-and-errors.md`.

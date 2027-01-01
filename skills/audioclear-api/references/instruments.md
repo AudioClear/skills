@@ -1,10 +1,10 @@
 # AudioClear API — Supported Instruments (63 Canonical Slugs)
 
-Valid values for the optional `instruments` array (up to **16** unique instruments per request) on `POST /v1/audio-to-midi` and `POST /v1/audio-to-sheet-music`.
+Valid values for the optional `instruments` array (1–16 unique instruments per request) on `POST /v1/audio-to-midi` and `POST /v1/audio-to-sheet-music`.
 
-- Omit `instruments` completely for automatic instrument detection.
-- Slugs are case-insensitive on input and normalized to canonical lowercase snake_case, with duplicates removed.
-- Passing an unsupported slug returns `422 invalid_request` with close-match suggestions.
+- Omit `instruments` (or pass `null`) for automatic instrument detection. An empty array (`[]`) is rejected with `422 invalid_request`.
+- Pass exact canonical lowercase `snake_case` slugs (up to **16** unique instruments per request; trimmed, matched case-insensitively, and deduplicated).
+- Hyphenated or space-separated strings (e.g. `electric-guitar`, `electric guitar`) and other unknown values are rejected with `422 invalid_request` and close-match `suggestions`.
 
 ## Keys (9)
 - `piano` — Piano
